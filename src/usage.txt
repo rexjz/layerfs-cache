@@ -1,0 +1,25 @@
+layerfs-cache {} — Orca Hook + LayerFS 2.0 Direct Mount CLI
+
+Usage:
+  layerfs-cache [global flags] <command> [command flags] [args]
+
+Commands:
+  init [repoRoot]             Ensure store, sanitize via rsync (--chmod=ug-s,-t), import projects into LayerFS main
+  mount [worktreePath]        Fork branches and direct-mount dependency dirs into worktree
+  unmount [worktreePath]      Unmount direct-mounted dirs, remove branches, remove empty mountpoints
+  sync [repoRoot]             Zero-downtime incremental sync from repoRoot into LayerFS main
+  doctor [--fix]              4-way reconciliation across state.json, LayerFS host sandbox/workspaces, and OS mounts
+  gc [--compact]              Reclaim orphaned mounts/branches; optionally wait idle grace and compact store
+  version                     Print version
+
+Global Flags:
+  --config <path>             Path to config.toml (default: $LAYERFS_CACHE_CONFIG or ~/.config/layerfs-cache/config.toml)
+  --state <path>              Path to state.json  (default: $LAYERFS_CACHE_STATE or ~/.local/state/layerfs-cache/state.json)
+  --json                      Emit JSON output
+  --version, -v               Print version
+
+Environment:
+  LAYERFS_BIN                 Path to layerfs binary (default: "layerfs" in PATH)
+  LAYERFS_ROOT                Isolated LayerFS root directory (home is <root>/home)
+  LAYERFS_CALLER              Caller label passed to LayerFS (overrides config.toml caller)
+  LAYERFS_CACHE_DISABLE=1     Bypass mount/unmount cleanly (exit 0)
