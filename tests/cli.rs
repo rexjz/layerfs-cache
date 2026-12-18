@@ -46,7 +46,7 @@ struct Cli {
 }
 impl Cli {
     fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         let home = dir.path().canonicalize().unwrap();
         let repo = home.join("repo");
         let wt = home.join("wt space");
@@ -85,7 +85,7 @@ impl Cli {
         cmd.env_clear()
             .current_dir(dir)
             .env("HOME", dir)
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
             .env("TMPDIR", dir)
             .env("LAYERFS_BIN", dir.join("stub"))
             .env("LAYERFS_ROOT", dir.join("isolated"))

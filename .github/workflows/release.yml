@@ -1,9 +1,14 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && 'v1.0.0' || github.ref_name }}
+  RELEASE_SHA: ${{ github.event_name == 'workflow_dispatch' && '5bc21dd0a474b69b6e8e87b8febed10c059d5d41' || github.sha }}
 
 permissions:
   contents: read
@@ -12,7 +17,9 @@ concurrency: release-${{ github.ref }}
 
 jobs:
   build:
-    if: github.event.created && !github.event.deleted
+    if: |
+      (github.event.created && !github.event.deleted) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     strategy:
       matrix:
         include:
@@ -31,12 +38,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify v1.0.0 source before recovery
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git diff --exit-code "$RELEASE_SHA" HEAD -- . ':(exclude)tests/cli.rs' ':(exclude).github/workflows/release.yml'
       - name: Check tag against Cargo.toml
         shell: bash
         run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 |
             jq -er '.packages[] | select(.name == "layerfs-cache") | .version')
-          if [[ ! $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || $GITHUB_REF_NAME != "v$version" ]]; then
+          if [[ ! $RELEASE_TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || $RELEASE_TAG != "v$version" ]]; then
             echo "::error::Expected stable release tag v$version"
             exit 1
           fi
@@ -44,13 +56,14 @@ jobs:
         shell: bash
         run: |
           cargo test --locked --target "$TARGET"
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then git checkout --detach "$RELEASE_SHA"; fi
           cargo build --locked --release --target "$TARGET"
           "target/$TARGET/release/layerfs-cache" --version
-          tar -czf "layerfs-cache-$GITHUB_REF_NAME-$TARGET.tar.gz" -C "target/$TARGET/release" layerfs-cache
+          tar -czf "layerfs-cache-$RELEASE_TAG-$TARGET.tar.gz" -C "target/$TARGET/release" layerfs-cache
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binary-${{ matrix.target }}
-          path: layerfs-cache-${{ github.ref_name }}-${{ matrix.target }}.tar.gz
+          path: layerfs-cache-${{ env.RELEASE_TAG }}-${{ matrix.target }}.tar.gz
           if-no-files-found: error
 
   publish:
@@ -71,12 +84,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag=$GITHUB_REF_NAME
+          tag=$RELEASE_TAG
           archives=(layerfs-cache-"$tag"-{x86_64,aarch64}-{unknown-linux-gnu,apple-darwin}.tar.gz)
           sha256sum "${archives[@]}" > SHA256SUMS
 
           remote=$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)
-          [[ $remote == "$GITHUB_SHA" ]] || { echo "::error::Tag moved"; exit 1; }
+          [[ $remote == "$RELEASE_SHA" ]] || { echo "::error::Tag moved"; exit 1; }
           tags=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
           if grep -Fxq "$tag" <<< "$tags"; then
             echo "::error::Release or draft already exists for $tag"
