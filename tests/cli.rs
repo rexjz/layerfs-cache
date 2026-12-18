@@ -119,7 +119,7 @@ fn flags_defaults_and_hooks() {
     );
     assert_eq!(
         run(c.cmd().arg("version"), 0).stdout,
-        b"layerfs-cache 0.1.0\n"
+        concat!("layerfs-cache ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
     );
     for args in [
         &[][..],

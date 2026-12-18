@@ -29,7 +29,7 @@ In a fresh directory containing both downloads, adjust the example tag and targe
 
 ```bash
 set -eo pipefail
-tag=v0.1.0
+tag=v1.0.0
 target=aarch64-apple-darwin
 archive="layerfs-cache-$tag-$target.tar.gz"
 awk -v file="$archive" '$2 == file' SHA256SUMS | shasum -a 256 -c -
@@ -43,11 +43,11 @@ Add `$HOME/.local/bin` to the PATH used by your shell and hooks.
 
 ## Publishing a release
 
-After committing matching versions in `Cargo.toml` and `Cargo.lock`, tag the intended commit with a new stable version and push just that tag. For example, for version `0.1.0`:
+After committing matching versions in `Cargo.toml` and `Cargo.lock`, tag the intended commit with a new stable version and push just that tag. For example, for version `1.0.0`:
 
 ```bash
-git tag -a v0.1.0 -m "Release v0.1.0"
-git push origin refs/tags/v0.1.0
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push origin refs/tags/v1.0.0
 ```
 
 The [Release workflow](https://github.com/rexjz/layerfs-cache/actions/workflows/release.yml) accepts only new `vX.Y.Z` tags matching the package version. Branch pushes and prerelease tags do not publish. Each native runner tests and builds with `--locked`. Once all four succeed, the workflow publishes the archives and `SHA256SUMS` together on GitHub. If an upload fails, inspect any remaining draft before retrying. The workflow refuses to overwrite existing releases or drafts.
