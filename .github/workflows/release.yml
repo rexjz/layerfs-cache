@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  build:
+    if: github.event.created && !github.event.deleted
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: macos-15
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tag against Cargo.toml
+        shell: bash
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "layerfs-cache") | .version')
+          if [[ ! $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "::error::Expected stable release tag v$version"
+            exit 1
+          fi
+      - name: Test and package native binary
+        shell: bash
+        run: |
+          cargo test --locked --target "$TARGET"
+          cargo build --locked --release --target "$TARGET"
+          "target/$TARGET/release/layerfs-cache" --version
+          tar -czf "layerfs-cache-$GITHUB_REF_NAME-$TARGET.tar.gz" -C "target/$TARGET/release" layerfs-cache
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.target }}
+          path: layerfs-cache-${{ github.ref_name }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: dist
+      - name: Verify assets and publish
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          archives=(layerfs-cache-"$tag"-{x86_64,aarch64}-{unknown-linux-gnu,apple-darwin}.tar.gz)
+          sha256sum "${archives[@]}" > SHA256SUMS
+
+          remote=$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)
+          [[ $remote == "$GITHUB_SHA" ]] || { echo "::error::Tag moved"; exit 1; }
+          tags=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$tags"; then
+            echo "::error::Release or draft already exists for $tag"
+            exit 1
+          fi
+
+          # With assets, gh stages a draft and publishes only after upload.
+          gh release create "$tag" "${archives[@]}" SHA256SUMS --verify-tag \
+            --title "layerfs-cache $tag" --generate-notes \
+            --notes "CLI only. Install LayerFS 2.0 and its host daemon separately. See [runtime requirements](https://github.com/$GH_REPO/blob/$tag/README.md#requirements)."

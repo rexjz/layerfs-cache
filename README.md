@@ -16,6 +16,42 @@ Copy-on-write dependency directories for Git worktrees, powered by LayerFS host 
 
 Use trusted configuration and disposable dependency/build data. Worktree writes are discarded on unmount, not merged into the base. Do not put source files, credentials, or the Git directory inside a managed mount.
 
+## Download a release
+
+From [GitHub Releases](https://github.com/rexjz/layerfs-cache/releases), download `SHA256SUMS` and one `layerfs-cache-vX.Y.Z-<target>.tar.gz` from the same release. The archive contains only the CLI. Install LayerFS, its daemon, and the other [runtime requirements](#requirements) separately.
+
+| Host | x86_64 | ARM64 |
+| --- | --- | --- |
+| Linux (glibc) | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
+| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
+
+In a fresh directory containing both downloads, adjust the example tag and target, then verify before extracting. Run this in Bash with `shasum` installed.
+
+```bash
+set -eo pipefail
+tag=v0.1.0
+target=aarch64-apple-darwin
+archive="layerfs-cache-$tag-$target.tar.gz"
+awk -v file="$archive" '$2 == file' SHA256SUMS | shasum -a 256 -c -
+tar -xzf "$archive"
+./layerfs-cache --version
+mkdir -p "$HOME/.local/bin"
+install -m 755 layerfs-cache "$HOME/.local/bin/layerfs-cache"
+```
+
+Add `$HOME/.local/bin` to the PATH used by your shell and hooks.
+
+## Publishing a release
+
+After committing matching versions in `Cargo.toml` and `Cargo.lock`, tag the intended commit with a new stable version and push just that tag. For example, for version `0.1.0`:
+
+```bash
+git tag -a v0.1.0 -m "Release v0.1.0"
+git push origin refs/tags/v0.1.0
+```
+
+The [Release workflow](https://github.com/rexjz/layerfs-cache/actions/workflows/release.yml) accepts only new `vX.Y.Z` tags matching the package version. Branch pushes and prerelease tags do not publish. Each native runner tests and builds with `--locked`. Once all four succeed, the workflow publishes the archives and `SHA256SUMS` together on GitHub. If an upload fails, inspect any remaining draft before retrying. The workflow refuses to overwrite existing releases or drafts.
+
 ## Install from this repository
 
 ```bash
